@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
 DATA_BACKTEST = ROOT / "data" / "backtest"
 DATA_CHRONOS = ROOT / "data" / "chronos"  # Chronos-2 forecasts made on GitHub Actions
+DATA_LIVE = ROOT / "data" / "live"  # the daily live forecast (live.py)
 
 # Market and client time zone. All stored data is indexed in UTC.
 TZ = "Europe/Bucharest"

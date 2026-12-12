@@ -5,6 +5,25 @@ for Romania, before the market publishes the real prices.
 
 > Status: work in progress. This page grows as the project does.
 
+## Live forecast
+
+**https://alex7342.github.io/ro-electricity-price-forecast/**
+
+Every morning at 09:15 UTC, a GitHub Actions job ([live.yml](.github/workflows/live.yml)):
+
+1. downloads the last 400 days of prices, load forecasts and weather forecasts, with the live
+   weather forecast for the next day;
+2. forecasts the next market day with Chronos-2 with load and weather (`chronos2_cov`, the best model
+   in the backtest), using only what is known that morning, exactly as in the backtest;
+3. picks the battery's charge and discharge hours from the forecast;
+4. publishes the forecast and the battery plan on GitHub Pages.
+
+A backup run at 10:15 UTC covers a run that GitHub skipped or started very late: it does nothing if
+the forecast is already published. Both are before the auction closes at 12:00 CET (11:00 UTC).
+The page shows only the latest forecast and the battery plan; the downloaded data is never
+published. If the load forecast for 1 or 2 hours of the day is not out yet (the day's last hour
+comes out with the next day's load forecast), the hour before is used, and the page says so.
+
 ## The client
 
 A company that operates a grid-scale battery in Romania. Every morning, before the day-ahead auction
@@ -153,6 +172,16 @@ The first backtest scores the 3 months before the test period (used to choose th
 second the test period. On a machine with PyTorch, the forecasts can also be made directly:
 `pip install -r requirements-chronos.txt`, then `python -m ro_price_forecast.chronos_forecasts --end 2026-12-12`.
 
+The live forecast runs by itself on GitHub Actions ([live.yml](.github/workflows/live.yml)), and can
+also be started by hand. Locally, without PyTorch, the same pipeline runs with another model:
+
+```bash
+gh workflow run live.yml                                     # run the live job now (Chronos-2)
+.venv/bin/python -m ro_price_forecast.live --model lightgbm  # tomorrow's forecast, in data/live/forecast.json
+```
+
+The page ([site/index.html](site/index.html)) reads `forecast.json` from its own folder.
+
 ## Repository layout
 
 ```
@@ -165,13 +194,16 @@ ro_price_forecast/        Python package
   metrics.py              scores: profit share, profit, MAE, RMSE
   backtest.py             forecasts and scores each test day
   chronos_forecasts.py    Chronos-2 forecasts for the backtest days (needs PyTorch)
+  live.py                 the daily live forecast and battery plan, written as JSON
   models/                 forecasting models
     baselines.py          naive baselines: same hour on an earlier day
     gbm.py                LightGBM model
     chronos.py            Chronos-2 model
+site/index.html           the live forecast page (GitHub Pages)
 tests/                    tests (pytest)
 .github/workflows/
   chronos2.yml            runs Chronos-2 on GitHub Actions, started by hand
+  live.yml                the daily live forecast, published on GitHub Pages
 requirements-chronos.txt  extra libraries for Chronos-2
 DECISIONS.md              log of the human decisions taken along the way
 ```

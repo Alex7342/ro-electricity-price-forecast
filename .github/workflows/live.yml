@@ -1,0 +1,71 @@
+# Daily live forecast: tomorrow's hourly prices and the battery plan, published on GitHub Pages.
+# Runs every morning at 09:15 UTC, before the auction closes at 12:00 CET (11:00 UTC). A backup
+# run at 10:15 UTC does nothing if tomorrow's forecast is already published (GitHub sometimes
+# starts scheduled runs late or skips them). Can also be started by hand: gh workflow run live.yml
+# Only the page and the forecast are published, never the downloaded data: the repository is public.
+name: Live forecast
+
+on:
+  schedule:
+    - cron: "15 9 * * *"
+    - cron: "15 10 * * *"  # backup
+  workflow_dispatch:
+
+concurrency:
+  group: live-forecast
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Skip the backup run if tomorrow's forecast is already published
+        id: check
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          tomorrow=$(date -u -d tomorrow +%F)
+          published=$(curl -fsSL "$SITE/forecast.json?t=$(date +%s)" | jq -r .market_day) || published=none
+          echo "Tomorrow: $tomorrow. Published: $published."
+          if [ "$SCHEDULE" = "15 10 * * *" ] && [ "$published" = "$tomorrow" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  forecast:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-chronos.txt
+      - name: Forecast
+        run: |
+          mkdir -p _site
+          cp site/index.html _site/
+          python -m ro_price_forecast.live --out _site/forecast.json
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5
