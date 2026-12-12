@@ -1,0 +1,84 @@
+# Tomorrow's electricity price for Romania
+
+Every morning, this project publishes a forecast of the next day's hourly day-ahead electricity price
+for Romania, before the market publishes the real prices.
+
+> Status: work in progress. This page grows as the project does.
+
+## The client
+
+A company that operates a grid-scale battery in Romania. Every morning, before the day-ahead auction
+closes, it decides in which hours of tomorrow to charge the battery (buy power) and in which to
+discharge it (sell power). It earns the price difference between those hours.
+
+Working assumptions:
+
+- A 1 MW / 2 MWh battery doing one full cycle per day: it charges for 2 hours, then discharges for
+  2 hours later in the same market day.
+- 85% round-trip efficiency: 2 MWh bought give 1.7 MWh sold. The daily profit is
+  `0.85 × (sum of the 2 discharge-hour prices) − (sum of the 2 charge-hour prices)`, in EUR.
+- If the forecast price difference does not cover the efficiency loss, the battery stays idle that day.
+
+What matters to the client is not the error on every hour, but whether the forecast picks the right
+hours to charge and discharge. The main metric is therefore the **profit captured by following the
+forecast, as a share of the profit with perfect knowledge of tomorrow's prices**, summed over the test
+period. The usual error metrics (such as the mean absolute error per hour) are reported as well.
+
+## What exactly is forecast
+
+- **Target:** the hourly prices of the next day-ahead auction. The market runs on CET days, so the
+  delivery day D+1 covers **01:00 on D+1 to 01:00 on D+2, Romanian time** (24 hours, 23 or 25 on
+  daylight-saving days). The 00:00–01:00 hour of the Romanian calendar day is already known in the
+  morning, from the previous auction, so it is not forecast.
+- **When:** every morning, before the auction closes at 12:00 CET.
+- **Test set:** the last 3 months of data. Each day is forecast using only the data that would have
+  been available that morning.
+
+## Data
+
+| Source | What | Resolution | Notes |
+|--------|------|------------|-------|
+| [Energy-Charts](https://api.energy-charts.info) `/price?bzn=RO` | Day-ahead price, EUR/MWh | 1 h until 30 Sep 2025, 15 min since 1 Oct 2025 | Aggregated to hourly means. Private/internal use only: never committed. |
+| Energy-Charts `/public_power_forecast?country=ro` | Day-ahead forecasts of load, solar, onshore wind | 15 min | Aggregated to hourly means. |
+| [Open-Meteo historical forecast API](https://open-meteo.com/en/docs/historical-forecast-api) | Archived weather *forecasts* for a few Romanian locations | 1 h | Used for training, so the model sees forecasts, not observed weather. |
+| [Open-Meteo forecast API](https://open-meteo.com/en/docs) | Live weather forecast | 1 h | Used for the daily forecast. |
+
+### What is known when (checked on 12 Dec 2026, around 11:30 UTC)
+
+- Tomorrow's prices are **not** published yet at that time. The day-ahead auction closes at 12:00 CET
+  and results come out shortly after, so the forecast has to be out earlier.
+- Tomorrow's **load** forecast **is** already published.
+- Tomorrow's **solar and wind** forecasts are **not** published yet (by EU rules they are due by 18:00 CET).
+  A morning forecast cannot use them, so weather forecasts stand in for them.
+- Energy-Charts interprets `start`/`end` dates as Romanian local days. All data is stored in UTC.
+
+### Data quality (history from 1 Jan 2023)
+
+- No missing hours in any series, except one whole market day of prices (21 Nov 2026) that is
+  missing at the source.
+- Prices range from about −106 to 1022 EUR/MWh. About 2.4% of hours are at or below zero.
+- Average price: about 104 EUR/MWh in 2023 and 2024, 108 in 2025, and **156 in 2026**. The model
+  has to cope with this jump in level.
+
+## How to run
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m ro_price_forecast.fetch  # download history into data/raw/
+```
+
+## Repository layout
+
+```
+ro_price_forecast/   Python package
+  config.py          constants: URLs, locations, paths
+  fetch.py           downloads raw data into data/raw/ (git-ignored)
+DECISIONS.md         log of the human decisions taken along the way
+```
+
+## Author
+
+| GitHub handle | Name |
+|---------------|------|
+| Alex7342      | Borgovan Alexandru |

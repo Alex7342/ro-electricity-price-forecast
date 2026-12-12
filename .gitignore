@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Data: Energy-Charts data is licensed for private/internal use only,
+# so raw data never goes into the repository. Scripts download it on demand.
+data/
+
+# Course brief (contains the instructors' contact details; not for a public repo)
+project-proposals.md
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

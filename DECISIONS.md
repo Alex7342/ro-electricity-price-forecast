@@ -1,0 +1,11 @@
+# Decision log
+
+| Date | Decision | Why |
+|------|----------|-----|
+| 2026-12-12 | Forecast the market day (01:00–01:00 Romanian time) | The 00:00–01:00 hour is already known each morning |
+| 2026-12-12 | Test on the last 3 months | Closest to live conditions, quick to run |
+| 2026-12-12 | Client: a battery operator | Uses both the cheapest and the most expensive hours |
+| 2026-12-12 | Main metric: share of the best possible profit | The client cares about picking the right hours |
+| 2026-12-12 | Battery: 1 MW / 2 MWh, one cycle a day, 85% efficiency | Just an example setup to measure profit |
+| 2026-12-12 | History from 2023 | Covers every season several times |
+| 2026-12-12 | Weather: 6 points, 4 variables | Covers demand centres, wind and solar areas |
