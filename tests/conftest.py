@@ -19,6 +19,9 @@ def toy_frame() -> pd.DataFrame:
             "solar_fc": rng.uniform(0, 1000, n),
             "wind_fc": rng.uniform(0, 2000, n),
             "temperature_2m__bucharest": rng.normal(15, 5, n),
+            "wind_speed_100m__dobrogea": rng.uniform(0, 20, n),
+            "shortwave_radiation__craiova": rng.uniform(0, 800, n),
+            "cloud_cover__bucharest": rng.uniform(0, 100, n),
         },
         index=index,
     )

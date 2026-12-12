@@ -41,7 +41,7 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
 |--------|------|------------|-------|
 | [Energy-Charts](https://api.energy-charts.info) `/price?bzn=RO` | Day-ahead price, EUR/MWh | 1 h until 30 Sep 2025, 15 min since 1 Oct 2025 | Aggregated to hourly means. Private/internal use only: never committed. |
 | Energy-Charts `/public_power_forecast?country=ro` | Day-ahead forecasts of load, solar, onshore wind | 15 min | Aggregated to hourly means. |
-| [Open-Meteo historical forecast API](https://open-meteo.com/en/docs/historical-forecast-api) | Archived weather *forecasts* for a few Romanian locations | 1 h | Used for training, so the model sees forecasts, not observed weather. |
+| [Open-Meteo historical forecast API](https://open-meteo.com/en/docs/historical-forecast-api) | Archived weather *forecasts* for a few Romanian locations | 1 h | Used for training, so the model sees forecasts, not observed weather. They are slightly more accurate than a real day-ahead forecast, so results with weather are a bit optimistic. |
 | [Open-Meteo forecast API](https://open-meteo.com/en/docs) | Live weather forecast | 1 h | Used for the daily forecast. |
 
 ### What is known when (checked on 12 Dec 2026, around 11:30 UTC)
@@ -61,6 +61,21 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
 - Average price: about 104 EUR/MWh in 2023 and 2024, 108 in 2025, and **156 in 2026**. The model
   has to cope with this jump in level.
 
+## Models
+
+- **Baselines** (`naive_day`, `naive_week`): repeat the prices of the same hours one day or one
+  week earlier.
+- **LightGBM** (`lightgbm`): a gradient-boosted tree model. One model for all hours, retrained
+  every morning on all the days before. Its inputs, all known at 09:00 UTC the day before:
+  - calendar: hour, weekday, weekend, Romanian public holiday;
+  - recent prices: the same hour one day and one week earlier; mean, min and max of the day before;
+  - load forecast: the hour, and the day's mean and max;
+  - weather forecast: mean temperature, wind at Dobrogea, sun at Craiova, mean cloud cover.
+
+  It predicts the change from the same hour the day before, then adds that price back. This copes
+  better with the 2026 price jump. On the 3 months before the test period it did slightly better
+  than predicting the price itself.
+
 ## Results
 
 Test period: 11 Sep to 12 Dec 2026, 92 market days (21 Nov is skipped: no prices). Each day is
@@ -71,10 +86,18 @@ would earn 23,670 EUR.
 |-------|-------------:|-------------:|----:|-----:|
 | Same hour, previous day (`naive_day`) | 64.3% | 15,220 | 50.0 | 80.2 |
 | Same hour, one week earlier (`naive_week`) | 64.2% | 15,193 | 62.3 | 90.1 |
+| LightGBM, all inputs (`lightgbm`) | **73.8%** | **17,460** | **42.8** | **65.9** |
+| LightGBM without weather (`lightgbm_no_weather`) | 72.9% | 17,255 | 44.9 | 67.7 |
+| LightGBM without load forecast (`lightgbm_no_load`) | 71.8% | 16,993 | 44.5 | 66.9 |
 
 MAE and RMSE are in EUR/MWh, per hour. The week-old prices have a larger error but earn almost
 the same, because the daily shape (cheap at midday, expensive in the evening) repeats. Both
 baselines capture over 80% of the best profit in September, but only about a third in November.
+
+LightGBM earns 2,240 EUR more than the best baseline, mostly in November (61% of the best profit,
+against 38%). Without the load forecast it loses 2 points, and without the weather about 1. Over
+92 days the load gain is probably real, but the weather gain could be luck. December is hard for
+every model: prices averaged 357 EUR/MWh, far above anything in the history.
 
 ## How to run
 
@@ -86,6 +109,10 @@ python3 -m venv .venv
 .venv/bin/python -m ro_price_forecast.backtest  # backtest the models, results in data/backtest/
 ```
 
+On macOS, LightGBM also needs OpenMP: `brew install libomp`. The full backtest takes about
+8 minutes, because LightGBM is retrained for every test day. To run one model only, add
+`--models lightgbm`.
+
 ## Repository layout
 
 ```
@@ -93,11 +120,13 @@ ro_price_forecast/   Python package
   config.py          constants: URLs, locations, paths, forecast time
   fetch.py           downloads raw data into data/raw/ (git-ignored)
   dataset.py         market days, and the data known when a forecast is made
+  features.py        model inputs for each hour, as known the morning before
   battery.py         best charge/discharge plan for a day, and its profit
   metrics.py         scores: profit share, profit, MAE, RMSE
   backtest.py        forecasts and scores each test day
   models/            forecasting models
     baselines.py     naive baselines: same hour on an earlier day
+    gbm.py           LightGBM model
 tests/               tests (pytest)
 DECISIONS.md         log of the human decisions taken along the way
 ```

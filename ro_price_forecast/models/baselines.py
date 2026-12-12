@@ -1,13 +1,7 @@
 """Naive baselines: repeat the prices of an earlier market day."""
 import pandas as pd
 
-from .. import config
-from ..dataset import InfoSet
-
-
-def clock_hour(hours: pd.DatetimeIndex) -> pd.Index:
-    """Clock hour (0-23) of each UTC hour, in market time."""
-    return hours.tz_convert(config.MARKET_TZ).hour
+from ..dataset import InfoSet, clock_hour
 
 
 class SameHour:

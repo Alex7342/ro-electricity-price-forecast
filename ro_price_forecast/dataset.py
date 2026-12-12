@@ -28,6 +28,11 @@ def market_day(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
     return index.tz_convert(config.MARKET_TZ).tz_localize(None).normalize()
 
 
+def clock_hour(hours: pd.DatetimeIndex) -> pd.Index:
+    """Clock hour (0-23) of each UTC hour, in market time."""
+    return hours.tz_convert(config.MARKET_TZ).hour
+
+
 def day_hours(day) -> pd.DatetimeIndex:
     """UTC start of each hour of a market day (23, 24 or 25 hours)."""
     start = pd.Timestamp(day).tz_localize(config.MARKET_TZ)

@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 
+from ro_price_forecast.dataset import clock_hour
 from ro_price_forecast.models import MODELS
-from ro_price_forecast.models.baselines import clock_hour
 
 
 def by_clock(prices: pd.Series) -> pd.Series:

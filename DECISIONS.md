@@ -10,3 +10,4 @@
 | 2026-12-12 | History from 2023 | Covers every season several times |
 | 2026-12-12 | Weather: 6 points, 4 variables | Covers demand centres, wind and solar areas |
 | 2026-12-12 | Battery charges in one 2-hour block, then discharges in a later 2-hour block | More realistic for a real battery |
+| 2026-12-12 | LightGBM: try predicting the price and the change from yesterday, keep the better | Not clear in advance which one works better |

@@ -6,8 +6,12 @@ indexed by info.target_hours (UTC). A model may train itself on info.data inside
 it holds nothing from after the forecast time.
 """
 from .baselines import SameHour
+from .gbm import LightGBM
 
 MODELS = {
     "naive_day": SameHour(lag_days=1),   # same hour, previous day
     "naive_week": SameHour(lag_days=7),  # same hour, one week earlier
+    "lightgbm": LightGBM(),  # calendar, recent prices, load forecast and weather
+    "lightgbm_no_weather": LightGBM(drop=("weather",)),
+    "lightgbm_no_load": LightGBM(drop=("load",)),
 }
