@@ -75,6 +75,19 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
   It predicts the change from the same hour the day before, then adds that price back. This copes
   better with the 2026 price jump. On the 3 months before the test period it did slightly better
   than predicting the price itself.
+- **Chronos-2** (`chronos2`, `chronos2_cov`): Amazon's pretrained deep-learning model for time series
+  ([amazon/chronos-2](https://huggingface.co/amazon/chronos-2), October 2025), a transformer with
+  120 million parameters trained on many other time series. It is used as it is ("zero-shot"):
+  it is never trained on our data. Each morning it reads the last 8,192 hourly prices (about
+  11 months) and continues the series for the next market day. Its median is the forecast.
+  - `chronos2`: prices only.
+  - `chronos2_cov`: also reads the load forecast and the same weather forecasts as LightGBM:
+    their past values next to the prices, and their values for the next day.
+
+  On the 3 months before the test period, the version with load and weather did better (93.6% of
+  the best profit, against 92.6%), so it is the main one. Chronos-2 needs PyTorch, which has no
+  version for this project's Intel Mac, so it runs on GitHub Actions. Its forecasts are scored here
+  with the same backtest.
 
 ## Results
 
@@ -86,9 +99,11 @@ would earn 23,670 EUR.
 |-------|-------------:|-------------:|----:|-----:|
 | Same hour, previous day (`naive_day`) | 64.3% | 15,220 | 50.0 | 80.2 |
 | Same hour, one week earlier (`naive_week`) | 64.2% | 15,193 | 62.3 | 90.1 |
-| LightGBM, all inputs (`lightgbm`) | **73.8%** | **17,460** | **42.8** | **65.9** |
+| LightGBM, all inputs (`lightgbm`) | 73.8% | 17,460 | 42.8 | 65.9 |
 | LightGBM without weather (`lightgbm_no_weather`) | 72.9% | 17,255 | 44.9 | 67.7 |
 | LightGBM without load forecast (`lightgbm_no_load`) | 71.8% | 16,993 | 44.5 | 66.9 |
+| Chronos-2 with load and weather (`chronos2_cov`) | **80.8%** | **19,124** | **35.0** | **55.9** |
+| Chronos-2, prices only (`chronos2`) | 80.0% | 18,945 | 36.3 | 58.6 |
 
 MAE and RMSE are in EUR/MWh, per hour. The week-old prices have a larger error but earn almost
 the same, because the daily shape (cheap at midday, expensive in the evening) repeats. Both
@@ -98,6 +113,13 @@ LightGBM earns 2,240 EUR more than the best baseline, mostly in November (61% of
 against 38%). Without the load forecast it loses 2 points, and without the weather about 1. Over
 92 days the load gain is probably real, but the weather gain could be luck. December is hard for
 every model: prices averaged 357 EUR/MWh, far above anything in the history.
+
+Chronos-2 with load and weather earns about 1,660 EUR more than LightGBM, without any training on
+our data. The gain is mostly in October and December (in December, 73% of the best profit against
+53%). Redrawing the 92 days at random 2,000 times, it beats LightGBM every time, so the lead is very
+likely real. A possible reason: it rescales its input to the recent price level, so the December
+jump hurts it less. Load and weather add only 0.8 points to Chronos-2, which could be luck.
+Chronos-2 came out in October 2025, before the test period, so it cannot have seen these prices.
 
 ## How to run
 
@@ -113,22 +135,45 @@ On macOS, LightGBM also needs OpenMP: `brew install libomp`. The full backtest t
 8 minutes, because LightGBM is retrained for every test day. To run one model only, add
 `--models lightgbm`.
 
+Chronos-2 needs PyTorch, so it runs on GitHub Actions ([chronos2.yml](.github/workflows/chronos2.yml),
+on CPU, about 20 minutes). The job downloads the data itself, forecasts the test period and the
+3 months before it, and uploads only the forecasts. Then, locally:
+
+```bash
+gh workflow run chronos2.yml -f end=2026-12-12               # start the job on GitHub
+gh run list --workflow chronos2.yml --limit 1                # its run id, once it has finished
+gh run download <run id> -n chronos2-forecasts -D data/chronos
+.venv/bin/python -m ro_price_forecast.backtest --end 2026-09-10 --models naive_day \
+  --forecasts chronos2=data/chronos/chronos2.parquet chronos2_cov=data/chronos/chronos2_cov.parquet
+.venv/bin/python -m ro_price_forecast.backtest --end 2026-12-12 --models naive_day naive_week lightgbm \
+  --forecasts chronos2=data/chronos/chronos2.parquet chronos2_cov=data/chronos/chronos2_cov.parquet
+```
+
+The first backtest scores the 3 months before the test period (used to choose the version), the
+second the test period. On a machine with PyTorch, the forecasts can also be made directly:
+`pip install -r requirements-chronos.txt`, then `python -m ro_price_forecast.chronos_forecasts --end 2026-12-12`.
+
 ## Repository layout
 
 ```
-ro_price_forecast/   Python package
-  config.py          constants: URLs, locations, paths, forecast time
-  fetch.py           downloads raw data into data/raw/ (git-ignored)
-  dataset.py         market days, and the data known when a forecast is made
-  features.py        model inputs for each hour, as known the morning before
-  battery.py         best charge/discharge plan for a day, and its profit
-  metrics.py         scores: profit share, profit, MAE, RMSE
-  backtest.py        forecasts and scores each test day
-  models/            forecasting models
-    baselines.py     naive baselines: same hour on an earlier day
-    gbm.py           LightGBM model
-tests/               tests (pytest)
-DECISIONS.md         log of the human decisions taken along the way
+ro_price_forecast/        Python package
+  config.py               constants: URLs, locations, paths, forecast time
+  fetch.py                downloads raw data into data/raw/ (git-ignored)
+  dataset.py              market days, and the data known when a forecast is made
+  features.py             model inputs for each hour, as known the morning before
+  battery.py              best charge/discharge plan for a day, and its profit
+  metrics.py              scores: profit share, profit, MAE, RMSE
+  backtest.py             forecasts and scores each test day
+  chronos_forecasts.py    Chronos-2 forecasts for the backtest days (needs PyTorch)
+  models/                 forecasting models
+    baselines.py          naive baselines: same hour on an earlier day
+    gbm.py                LightGBM model
+    chronos.py            Chronos-2 model
+tests/                    tests (pytest)
+.github/workflows/
+  chronos2.yml            runs Chronos-2 on GitHub Actions, started by hand
+requirements-chronos.txt  extra libraries for Chronos-2
+DECISIONS.md              log of the human decisions taken along the way
 ```
 
 ## Author

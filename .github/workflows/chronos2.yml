@@ -1,0 +1,40 @@
+# Chronos-2 forecasts for the backtest. Chronos-2 needs PyTorch, which the project's Mac cannot
+# install, so it runs here, on CPU. Started by hand: Actions tab > Chronos-2 > Run workflow, or
+#   gh workflow run chronos2.yml
+# Only the forecasts are uploaded (data/chronos/), never the raw data: the repository is public.
+name: Chronos-2
+
+on:
+  workflow_dispatch:
+    inputs:
+      end:
+        description: Last test day (YYYY-MM-DD)
+        default: "2026-12-12"
+
+permissions:
+  contents: read
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-chronos.txt
+      - name: Download data
+        run: python -m ro_price_forecast.fetch
+      - name: Forecast
+        env:
+          END: ${{ inputs.end }}
+        run: python -m ro_price_forecast.chronos_forecasts --end "$END"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chronos2-forecasts
+          path: data/chronos/
+          retention-days: 7

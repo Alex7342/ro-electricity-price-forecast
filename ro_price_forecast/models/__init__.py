@@ -4,6 +4,9 @@ A model has a `predict(info)` method. `info` is a dataset.InfoSet: the data know
 forecast is made. `predict` returns the hourly price forecast for info.target_day, as a pd.Series
 indexed by info.target_hours (UTC). A model may train itself on info.data inside `predict`:
 it holds nothing from after the forecast time.
+
+Chronos-2 (chronos.py) is not listed in MODELS: it needs PyTorch, so it runs on GitHub Actions
+(chronos_forecasts.py) and its saved forecasts are scored with backtest.py --forecasts.
 """
 from .baselines import SameHour
 from .gbm import LightGBM
