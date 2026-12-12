@@ -3,9 +3,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
+DATA_BACKTEST = ROOT / "data" / "backtest"
 
 # Market and client time zone. All stored data is indexed in UTC.
 TZ = "Europe/Bucharest"
+
+# The day-ahead market runs on CET/CEST days: 01:00 to 01:00 Romanian time.
+MARKET_TZ = "Europe/Berlin"
+
+# The forecast for market day D+1 is made on day D at this hour (UTC): 11:00 Romanian time in winter, 12:00 in summer.
+ISSUE_HOUR_UTC = 9
 
 # First day of history to download.
 HISTORY_START = "2023-01-01"

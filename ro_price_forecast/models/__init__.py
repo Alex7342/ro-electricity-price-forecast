@@ -1,0 +1,13 @@
+"""Forecasting models.
+
+A model has a `predict(info)` method. `info` is a dataset.InfoSet: the data known when the
+forecast is made. `predict` returns the hourly price forecast for info.target_day, as a pd.Series
+indexed by info.target_hours (UTC). A model may train itself on info.data inside `predict`:
+it holds nothing from after the forecast time.
+"""
+from .baselines import SameHour
+
+MODELS = {
+    "naive_day": SameHour(lag_days=1),   # same hour, previous day
+    "naive_week": SameHour(lag_days=7),  # same hour, one week earlier
+}

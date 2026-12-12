@@ -13,8 +13,8 @@ discharge it (sell power). It earns the price difference between those hours.
 
 Working assumptions:
 
-- A 1 MW / 2 MWh battery doing one full cycle per day: it charges for 2 hours, then discharges for
-  2 hours later in the same market day.
+- A 1 MW / 2 MWh battery doing one full cycle per day: it charges for 2 hours in a row, then
+  discharges for 2 hours in a row later in the same market day.
 - 85% round-trip efficiency: 2 MWh bought give 1.7 MWh sold. The daily profit is
   `0.85 × (sum of the 2 discharge-hour prices) − (sum of the 2 charge-hour prices)`, in EUR.
 - If the forecast price difference does not cover the efficiency loss, the battery stays idle that day.
@@ -30,7 +30,8 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
   delivery day D+1 covers **01:00 on D+1 to 01:00 on D+2, Romanian time** (24 hours, 23 or 25 on
   daylight-saving days). The 00:00–01:00 hour of the Romanian calendar day is already known in the
   morning, from the previous auction, so it is not forecast.
-- **When:** every morning, before the auction closes at 12:00 CET.
+- **When:** every morning at 09:00 UTC (11:00 Romanian time in winter), before the auction closes
+  at 12:00 CET.
 - **Test set:** the last 3 months of data. Each day is forecast using only the data that would have
   been available that morning.
 
@@ -60,20 +61,44 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
 - Average price: about 104 EUR/MWh in 2023 and 2024, 108 in 2025, and **156 in 2026**. The model
   has to cope with this jump in level.
 
+## Results
+
+Test period: 11 Sep to 12 Dec 2026, 92 market days (21 Nov is skipped: no prices). Each day is
+forecast with only the data known at 09:00 UTC the day before. With perfect foresight the battery
+would earn 23,670 EUR.
+
+| Model | Profit share | Profit (EUR) | MAE | RMSE |
+|-------|-------------:|-------------:|----:|-----:|
+| Same hour, previous day (`naive_day`) | 64.3% | 15,220 | 50.0 | 80.2 |
+| Same hour, one week earlier (`naive_week`) | 64.2% | 15,193 | 62.3 | 90.1 |
+
+MAE and RMSE are in EUR/MWh, per hour. The week-old prices have a larger error but earn almost
+the same, because the daily shape (cheap at midday, expensive in the evening) repeats. Both
+baselines capture over 80% of the best profit in September, but only about a third in November.
+
 ## How to run
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m ro_price_forecast.fetch  # download history into data/raw/
+.venv/bin/python -m ro_price_forecast.fetch     # download history into data/raw/
+.venv/bin/python -m pytest                      # run the tests
+.venv/bin/python -m ro_price_forecast.backtest  # backtest the models, results in data/backtest/
 ```
 
 ## Repository layout
 
 ```
 ro_price_forecast/   Python package
-  config.py          constants: URLs, locations, paths
+  config.py          constants: URLs, locations, paths, forecast time
   fetch.py           downloads raw data into data/raw/ (git-ignored)
+  dataset.py         market days, and the data known when a forecast is made
+  battery.py         best charge/discharge plan for a day, and its profit
+  metrics.py         scores: profit share, profit, MAE, RMSE
+  backtest.py        forecasts and scores each test day
+  models/            forecasting models
+    baselines.py     naive baselines: same hour on an earlier day
+tests/               tests (pytest)
 DECISIONS.md         log of the human decisions taken along the way
 ```
 

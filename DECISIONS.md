@@ -9,3 +9,4 @@
 | 2026-12-12 | Battery: 1 MW / 2 MWh, one cycle a day, 85% efficiency | Just an example setup to measure profit |
 | 2026-12-12 | History from 2023 | Covers every season several times |
 | 2026-12-12 | Weather: 6 points, 4 variables | Covers demand centres, wind and solar areas |
+| 2026-12-12 | Battery charges in one 2-hour block, then discharges in a later 2-hour block | More realistic for a real battery |
