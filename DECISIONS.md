@@ -13,3 +13,4 @@
 | 2026-12-12 | LightGBM: try predicting the price and the change from yesterday, keep the better | Not clear in advance which one works better |
 | 2026-12-12 | Run Chronos-2 on GitHub Actions | It needs PyTorch, which my Mac can't install |
 | 2026-12-12 | Live job: up to 2 missing load hours take the hour before | The day's last hour comes out with the next day's load forecast |
+| 2026-12-13 | Live page shows tomorrow and the last 7 days | Display  a week of results |

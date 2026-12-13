@@ -21,7 +21,6 @@
     --discharge: #eb6834;
     --other: #bdbcb4;
     --link: #1c5cab;
-    --note: #fff6e0;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -38,7 +37,6 @@
       --discharge: #d95926;
       --other: #55544f;
       --link: #86b6ef;
-      --note: #2e2614;
     }
   }
   :root[data-theme="dark"] {
@@ -55,7 +53,6 @@
     --discharge: #d95926;
     --other: #55544f;
     --link: #86b6ef;
-    --note: #2e2614;
   }
 
   * { box-sizing: border-box; }
@@ -77,9 +74,17 @@
     padding: 20px;
     margin-bottom: 16px;
   }
-  .banner { background: var(--note); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; }
-  .banner p { margin: 0; }
-  .banner p + p { margin-top: 6px; }
+  /* Day picker */
+  .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; margin: 0 0 16px; }
+  .day {
+    font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px;
+  }
+  .day:hover { border-color: var(--axis); }
+  .day[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+  .day:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .day .d { display: block; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+  .day .s { display: block; font-size: 0.8125rem; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
   /* Battery plan */
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 16px 12px; }
@@ -143,7 +148,7 @@
 <main>
   <h1>Tomorrow's electricity price in Romania</h1>
   <p class="lede" id="lede">Loading the latest forecast&hellip;</p>
-  <div id="banners"></div>
+  <nav class="days" id="days" aria-label="Market day"></nav>
 
   <section class="card" id="plan-card" hidden>
     <h2>Battery plan</h2>
@@ -203,7 +208,11 @@ const longDay = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "lo
 const shortDay = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 const stamp = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const clockUTC = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const pickDay = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric" });
+const isoToday = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 const eur = (v, digits = 1) => v.toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const pct = (share) => `${share < 0 ? "−" : ""}${Math.abs(Math.round(share * 100))}%`;
+const noon = (marketDay) => new Date(`${marketDay}T12:00:00Z`);
 
 function el(tag, attrs = {}, text) {
   const node = document.createElement(tag);
@@ -244,8 +253,15 @@ function tile(kind, label, value, sub) {
   return t;
 }
 
+/* The day's score: the share of the best possible profit that its plan earned at the real prices. */
+function resultTile(score) {
+  if (score === null || score === undefined) return tile("", "Result", "Not yet", "known once the real prices are out");
+  return tile("", "Result", pct(score), score < 0 ? "of the best possible profit: it lost money" : "of the best possible profit");
+}
+
 function renderPlan(f, hours) {
   const tiles = $("tiles");
+  tiles.replaceChildren();
   const c = block(hours, "charge"), d = block(hours, "discharge");
   if (c && d) {
     tiles.append(
@@ -256,6 +272,7 @@ function renderPlan(f, hours) {
   } else {
     tiles.append(tile("", "Stay idle", "No trade", "No pair of hours covers the 15% efficiency loss"));
   }
+  tiles.append(resultTile(f.score));
   $("plan-card").hidden = false;
 }
 
@@ -279,6 +296,7 @@ function barPath(x, w, y0, y1) {
 function drawChart(hours) {
   const svg = $("chart"), wrap = $("chart-wrap"), tip = $("tooltip");
   const W = wrap.clientWidth;
+  tip.hidden = true;
   if (W < 120) return;  // not laid out yet: the resize observer draws it once it has a width
   const H = W < 480 ? 220 : 280;
   const m = { top: 22, right: 4, bottom: 22, left: 40 };
@@ -348,6 +366,7 @@ function drawChart(hours) {
 
 function renderTable(hours) {
   const rows = $("rows");
+  rows.replaceChildren();
   for (const h of hours) {
     const tr = el("tr", h.action ? { class: h.action } : {});
     const act = el("td");
@@ -362,49 +381,60 @@ function renderTable(hours) {
   $("table-card").hidden = false;
 }
 
-function renderAbout(f, hours) {
-  const day = new Date(`${f.market_day}T12:00:00Z`);
+function renderAbout(f) {
+  const day = noon(f.market_day);
   const before = new Date(+day - 24 * HOUR);
   const made = new Date(f.made_at);
   const items = [
-    ["Made", `${stamp.format(made)} Romanian time (${clockUTC.format(made)} UTC)`],
+    ["Made", `${stamp.format(made)} Romanian time (${clockUTC.format(made)} UTC)${f.backfilled ? ", afterwards" : ""}`],
     ["Model", MODEL_NAMES[f.model] || f.model],
     ["Uses", `Prices up to ${shortDay.format(before)}, and the load and weather forecasts for ${shortDay.format(day)}. Not the solar and wind forecasts for ${shortDay.format(day)}: they come out later in the day.`],
   ];
   const dl = $("about");
+  dl.replaceChildren();
   for (const [k, v] of items) dl.append(el("dt", {}, k), el("dd", {}, v));
   $("about-card").hidden = false;
 }
 
-function banner(texts) {
-  const b = el("div", { class: "banner" });
-  for (const t of texts) b.append(el("p", {}, t));
-  $("banners").append(b);
+/* Under each date in the picker: the day's score, or why there is none yet. */
+function dayStatus(f) {
+  if (f.score !== null && f.score !== undefined) return pct(f.score);
+  const today = isoToday.format(new Date());
+  return f.market_day > today ? "tomorrow" : f.market_day === today ? "today" : "not yet";
 }
 
-function render(f) {
+let shown = null;  // hours of the day on screen, redrawn when the page is resized
+
+function showDay(days, f) {
+  for (const [i, b] of [...$("days").children].entries()) b.setAttribute("aria-pressed", String(days[i] === f));
+  history.replaceState(null, "", `#${f.market_day}`);
+
   const hours = prepare(f);
-  const day = new Date(`${f.market_day}T12:00:00Z`);
-  $("lede").textContent = `Forecast for ${longDay.format(day)}: the next day-ahead auction, hour by hour (${hours.length} hours, 01:00 to 01:00 Romanian time).`;
-
-  const end = +hours[hours.length - 1].start + HOUR;
-  const auctionClose = +hours[0].start - 12 * HOUR;  // 12:00 CET the day before
-  if (Date.now() > end) banner(["This forecast is for a day that is already over. The next one has not been published yet."]);
-  const notes = [...f.notes];
-  if (+new Date(f.made_at) > auctionClose) notes.push("This run was made after the auction for this day had closed, so it is a check of the pipeline, not a forecast the battery could have used.");
-  if (notes.length) banner(notes);
-
+  shown = hours;
+  $("lede").textContent = `Forecast for ${longDay.format(noon(f.market_day))}, hour by hour (${hours.length} hours, 01:00 to 01:00 Romanian time).`;
   renderPlan(f, hours);
   $("chart-card").hidden = false;
   drawChart(hours);
+  renderTable(hours);
+  renderAbout(f);
+}
+
+function render(data) {
+  const days = data.days || [data];  // newest first
+  for (const f of days) {
+    const b = el("button", { type: "button", class: "day", "aria-pressed": "false", "aria-label": `${longDay.format(noon(f.market_day))}: ${dayStatus(f)}` });
+    b.append(el("span", { class: "d" }, pickDay.format(noon(f.market_day))), el("span", { class: "s" }, dayStatus(f)));
+    b.addEventListener("click", () => showDay(days, f));
+    $("days").append(b);
+  }
+  showDay(days, days.find((f) => `#${f.market_day}` === location.hash) || days[0]);
+
   let pending = false;
   new ResizeObserver(() => {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; drawChart(hours); });
+    requestAnimationFrame(() => { pending = false; drawChart(shown); });
   }).observe($("chart-wrap"));
-  renderTable(hours);
-  renderAbout(f, hours);
 }
 
 fetch("forecast.json", { cache: "no-store" })

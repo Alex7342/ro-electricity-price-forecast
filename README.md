@@ -9,20 +9,27 @@ for Romania, before the market publishes the real prices.
 
 **https://alex7342.github.io/ro-electricity-price-forecast/**
 
-Every morning at 09:15 UTC, a GitHub Actions job ([live.yml](.github/workflows/live.yml)):
+Every morning at 09:20 UTC, a GitHub Actions job ([live.yml](.github/workflows/live.yml)):
 
 1. downloads the last 400 days of prices, load forecasts and weather forecasts, with the live
    weather forecast for the next day;
 2. forecasts the next market day with Chronos-2 with load and weather (`chronos2_cov`, the best model
    in the backtest), using only what is known that morning, exactly as in the backtest;
 3. picks the battery's charge and discharge hours from the forecast;
-4. publishes the forecast and the battery plan on GitHub Pages.
+4. scores each of the last 7 days whose real prices are out: the share of the best possible profit
+   that the day's battery plan earned;
+5. publishes the forecasts, the battery plans and the scores on GitHub Pages.
 
-A backup run at 10:15 UTC covers a run that GitHub skipped or started very late: it does nothing if
-the forecast is already published. Both are before the auction closes at 12:00 CET (11:00 UTC).
-The page shows only the latest forecast and the battery plan; the downloaded data is never
-published. If the load forecast for 1 or 2 hours of the day is not out yet (the day's last hour
-comes out with the next day's load forecast), the hour before is used, and the page says so.
+The page lets you pick tomorrow or one of the last 7 days. Past days keep the forecast they were
+published with: each run reads back the file published the day before. A day that never had a live
+forecast (before the page existed, or after a failed run) is forecast afterwards, the backtest way,
+with only the data known that morning, and is marked "afterwards". The downloaded data is never
+published.
+
+A backup run at 10:20 UTC covers a run that GitHub skipped or started very late: it does nothing if
+tomorrow's forecast is already published. Both are before the auction closes at 12:00 CET (11:00 UTC).
+If the load forecast for 1 or 2 hours of the day is not out yet (the day's last hour comes out with
+the next day's load forecast), the hour before is used.
 
 ## The client
 
@@ -177,9 +184,10 @@ also be started by hand. Locally, without PyTorch, the same pipeline runs with a
 
 ```bash
 gh workflow run live.yml                                     # run the live job now (Chronos-2)
-.venv/bin/python -m ro_price_forecast.live --model lightgbm  # tomorrow's forecast, in data/live/forecast.json
+.venv/bin/python -m ro_price_forecast.live --model lightgbm  # tomorrow and the last 7 days, in data/live/forecast.json
 ```
 
+Add `--previous <URL or file>` to keep the days of an earlier `forecast.json`, as the live job does.
 The page ([site/index.html](site/index.html)) reads `forecast.json` from its own folder.
 
 ## Repository layout
@@ -194,7 +202,7 @@ ro_price_forecast/        Python package
   metrics.py              scores: profit share, profit, MAE, RMSE
   backtest.py             forecasts and scores each test day
   chronos_forecasts.py    Chronos-2 forecasts for the backtest days (needs PyTorch)
-  live.py                 the daily live forecast and battery plan, written as JSON
+  live.py                 the daily live forecast, battery plans and daily scores, written as JSON
   models/                 forecasting models
     baselines.py          naive baselines: same hour on an earlier day
     gbm.py                LightGBM model
