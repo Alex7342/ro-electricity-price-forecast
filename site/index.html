@@ -201,7 +201,8 @@ const ACTION_TEXT = { charge: "Charge (buy)", discharge: "Discharge (sell)" };
 const $ = (id) => document.getElementById(id);
 const longDay = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const shortDay = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
-const stamp = (tz) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const stamp = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const clockUTC = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const eur = (v, digits = 1) => v.toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 function el(tag, attrs = {}, text) {
@@ -250,7 +251,7 @@ function renderPlan(f, hours) {
     tiles.append(
       tile("charge", "Charge (buy)", `${c.from}–${c.to}`, `average forecast ${eur(c.mean, 0)} EUR/MWh`),
       tile("discharge", "Discharge (sell)", `${d.from}–${d.to}`, `average forecast ${eur(d.mean, 0)} EUR/MWh`),
-      tile("", "Profit if the forecast is exact", `${eur(f.forecast_profit_eur, 0)} EUR`, "for the day"),
+      tile("", "Expected profit", `${eur(f.forecast_profit_eur, 0)} EUR`, "for the day"),
     );
   } else {
     tiles.append(tile("", "Stay idle", "No trade", "No pair of hours covers the 15% efficiency loss"));
@@ -366,7 +367,7 @@ function renderAbout(f, hours) {
   const before = new Date(+day - 24 * HOUR);
   const made = new Date(f.made_at);
   const items = [
-    ["Made", `${stamp(TZ).format(made)} Romanian time (${stamp("UTC").format(made).split(", ")[1]} UTC)`],
+    ["Made", `${stamp.format(made)} Romanian time (${clockUTC.format(made)} UTC)`],
     ["Model", MODEL_NAMES[f.model] || f.model],
     ["Uses", `Prices up to ${shortDay.format(before)}, and the load and weather forecasts for ${shortDay.format(day)}. Not the solar and wind forecasts for ${shortDay.format(day)}: they come out later in the day.`],
   ];
