@@ -1,9 +1,17 @@
 # Tomorrow's electricity price for Romania
 
 Every morning, this project publishes a forecast of the next day's hourly day-ahead electricity price
-for Romania, before the market publishes the real prices.
+for Romania, before the market publishes the real prices. It is made for a company that runs a
+battery: the forecast tells it when to charge (cheap hours) and when to discharge (expensive hours).
 
-> Status: work in progress. This page grows as the project does.
+- **Live page:** https://alex7342.github.io/ro-electricity-price-forecast/ shows tomorrow's forecast
+  and battery plan, and the score of each of the last 7 days. It is updated every morning.
+- **Best model:** Chronos-2, a pretrained deep-learning model, with the load and weather forecasts
+  as extra inputs (`chronos2_cov`). This is the model that runs live.
+- **Result:** over the 92 test days (11 Sep to 12 Dec 2026), following its forecast earns 80.8% of
+  the best possible profit (19,124 of 23,670 EUR). LightGBM earns 73.8%, and repeating the previous
+  day's prices 64.3%.
+- **Decisions:** logged in [DECISIONS.md](DECISIONS.md).
 
 ## Live forecast
 
@@ -11,10 +19,8 @@ for Romania, before the market publishes the real prices.
 
 Every morning at 09:20 UTC, a GitHub Actions job ([live.yml](.github/workflows/live.yml)):
 
-1. downloads the last 400 days of prices, load forecasts and weather forecasts, with the live
-   weather forecast for the next day;
-2. forecasts the next market day with Chronos-2 with load and weather (`chronos2_cov`, the best model
-   in the backtest), using only what is known that morning, exactly as in the backtest;
+1. downloads the last 400 days of prices, and the load and weather forecasts up to tomorrow;
+2. forecasts the next market day with `chronos2_cov`;
 3. picks the battery's charge and discharge hours from the forecast;
 4. scores each of the last 7 days whose real prices are out: the share of the best possible profit
    that the day's battery plan earned;
@@ -58,14 +64,14 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
   morning, from the previous auction, so it is not forecast.
 - **When:** every morning at 09:00 UTC (11:00 Romanian time in winter), before the auction closes
   at 12:00 CET.
-- **Test set:** the last 3 months of data. Each day is forecast using only the data that would have
-  been available that morning.
+- **Test set:** the last 3 months of data, because they are the closest to live conditions. Each day
+  is forecast using only the data that would have been available that morning.
 
 ## Data
 
 | Source | What | Resolution | Notes |
 |--------|------|------------|-------|
-| [Energy-Charts](https://api.energy-charts.info) `/price?bzn=RO` | Day-ahead price, EUR/MWh | 1 h until 30 Sep 2025, 15 min since 1 Oct 2025 | Aggregated to hourly means. Private/internal use only: never committed. |
+| [Energy-Charts](https://api.energy-charts.info) `/price?bzn=RO` | Day-ahead price, EUR/MWh | 1 h until 30 Sep 2025, 15 min since 1 Oct 2025 | Aggregated to hourly means. |
 | Energy-Charts `/public_power_forecast?country=ro` | Day-ahead forecasts of load, solar, onshore wind | 15 min | Aggregated to hourly means. |
 | [Open-Meteo historical forecast API](https://open-meteo.com/en/docs/historical-forecast-api) | Archived weather *forecasts* for a few Romanian locations | 1 h | Used for training, so the model sees forecasts, not observed weather. They are slightly more accurate than a real day-ahead forecast, so results with weather are a bit optimistic. |
 | [Open-Meteo forecast API](https://open-meteo.com/en/docs) | Live weather forecast | 1 h | Used for the daily forecast. |
@@ -86,6 +92,18 @@ period. The usual error metrics (such as the mean absolute error per hour) are r
 - Prices range from about −106 to 1022 EUR/MWh. About 2.4% of hours are at or below zero.
 - Average price: about 104 EUR/MWh in 2023 and 2024, 108 in 2025, and **156 in 2026**. The model
   has to cope with this jump in level.
+
+### Other data that could help
+
+Besides prices, the load forecast and weather forecasts, these could improve the forecast:
+
+- **Prices in Hungary and Bulgaria**, and the cross-border capacity: the markets are linked, so
+  prices often move together.
+- **Gas and CO₂ prices**: they set the cost of gas plants, which often set the price in the
+  expensive hours.
+- **Hydropower**: river flows and reservoir levels, because Romania gets a large part of its power
+  from hydropower plants.
+- **Plant outages**: when a large plant, such as a Cernavodă nuclear unit, is off, prices rise.
 
 ## Models
 
@@ -135,6 +153,16 @@ MAE and RMSE are in EUR/MWh, per hour. The week-old prices have a larger error b
 the same, because the daily shape (cheap at midday, expensive in the evening) repeats. Both
 baselines capture over 80% of the best profit in September, but only about a third in November.
 
+Profit share by month:
+
+| Model | Sep | Oct | Nov | Dec |
+|-------|----:|----:|----:|----:|
+| `naive_day` | 83% | 71% | 38% | 50% |
+| `naive_week` | 91% | 68% | 27% | 51% |
+| `lightgbm` | 93% | 74% | 61% | 53% |
+| `chronos2` | 94% | 83% | 62% | 70% |
+| `chronos2_cov` | 94% | 81% | 65% | 73% |
+
 LightGBM earns 2,240 EUR more than the best baseline, mostly in November (61% of the best profit,
 against 38%). Without the load forecast it loses 2 points, and without the weather about 1. Over
 92 days the load gain is probably real, but the weather gain could be luck. December is hard for
@@ -142,10 +170,25 @@ every model: prices averaged 357 EUR/MWh, far above anything in the history.
 
 Chronos-2 with load and weather earns about 1,660 EUR more than LightGBM, without any training on
 our data. The gain is mostly in October and December (in December, 73% of the best profit against
-53%). Redrawing the 92 days at random 2,000 times, it beats LightGBM every time, so the lead is very
-likely real. A possible reason: it rescales its input to the recent price level, so the December
+53%). A possible reason: it rescales its input to the recent price level, so the December
 jump hurts it less. Load and weather add only 0.8 points to Chronos-2, which could be luck.
 Chronos-2 came out in October 2025, before the test period, so it cannot have seen these prices.
+
+`chronos2_cov` runs live because it earns the most, both on the test period and on the 3 months
+before it.
+
+## Production risks
+
+What could go wrong:
+
+- **The daily job does not start.** GitHub can start scheduled jobs late or skip them. This happened:
+  the first scheduled runs, on 13 Dec at 09:15 and 10:15 UTC, never started. There is a backup run
+  at 10:20 UTC, and the job can be started by hand.
+- **Data is missing or late.** The job depends on two free services, Energy-Charts and Open-Meteo.
+  If up to 2 hours of the load forecast are missing, the hour before is used. If more is missing,
+  the job stops and the page keeps the last forecast.
+- **Prices jump to a new level.** In December 2026 prices averaged 357 EUR/MWh, far above the
+  history, and every model did worse.
 
 ## How to run
 
@@ -212,6 +255,7 @@ tests/                    tests (pytest)
 .github/workflows/
   chronos2.yml            runs Chronos-2 on GitHub Actions, started by hand
   live.yml                the daily live forecast, published on GitHub Pages
+requirements.txt          libraries for everything except Chronos-2
 requirements-chronos.txt  extra libraries for Chronos-2
 DECISIONS.md              log of the human decisions taken along the way
 ```
